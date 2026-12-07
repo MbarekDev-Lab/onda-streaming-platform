@@ -1,0 +1,1142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0e13">
+    <meta name="description" content="Watch videos from your local media library, browse TV seasons and episodes, and resume playback.">
+    <link rel="icon" href="data:,">
+    <title>MyFlixer Player</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #f4f6fa;
+        background: #0b0e13;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+        --panel: #121720;
+        --panel-raised: #181f2a;
+        --line: #28313e;
+        --muted: #9aa5b5;
+        --accent: #ef5c45;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 50% -20%, rgb(77 96 128 / 22%), transparent 48rem),
+          #0b0e13;
+      }
+
+      button, select { font: inherit; }
+      button { color: inherit; cursor: pointer; }
+
+      :focus-visible {
+        outline: 2px solid #ff917e;
+        outline-offset: 3px;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .shell {
+        width: min(100% - 48px, 1360px);
+        margin: 0 auto;
+        padding: 28px 0 64px;
+      }
+
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        margin-bottom: 30px;
+      }
+
+      .brand {
+        color: #fff;
+        font-size: 1.05rem;
+        font-weight: 800;
+        letter-spacing: .12em;
+        text-decoration: none;
+      }
+
+      .brand span { color: var(--accent); }
+
+      .library-link {
+        color: var(--muted);
+        font-size: .9rem;
+        text-decoration: none;
+      }
+
+      .library-link:hover { color: #fff; }
+
+      .heading {
+        margin-bottom: 22px;
+      }
+
+      .eyebrow {
+        margin: 0 0 9px;
+        color: var(--accent);
+        font-size: .72rem;
+        font-weight: 750;
+        letter-spacing: .16em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.7rem, 4vw, 2.45rem);
+        font-weight: 700;
+        letter-spacing: -.045em;
+      }
+
+      .subtitle {
+        margin: 9px 0 0;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+
+      .player-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        align-items: start;
+        gap: 20px;
+      }
+
+      .player-column { min-width: 0; }
+
+      .video-frame {
+        position: relative;
+        overflow: hidden;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #000;
+        box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
+      }
+
+      video {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: #000;
+      }
+
+      .video-message {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 10px;
+        padding: 28px;
+        background: rgb(0 0 0 / 84%);
+        text-align: center;
+      }
+
+      .video-message[hidden] { display: none; }
+      .video-message strong { font-size: 1rem; }
+      .video-message p {
+        max-width: 540px;
+        margin: 0;
+        color: #aeb8c6;
+        font-size: .9rem;
+        line-height: 1.6;
+      }
+
+      .video-message .choose-file {
+        min-height: 40px;
+        margin-top: 6px;
+        padding: 0 15px;
+        border: 1px solid #5b687a;
+        border-radius: 8px;
+        background: #202a38;
+        color: #fff;
+        font-weight: 650;
+      }
+
+      .video-message .choose-file:hover {
+        background: #2b394b;
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .episode-nav, .playback-options {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .media-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .control-button, .speed-select, .season-select {
+        min-height: 40px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+        color: #e7ebf1;
+      }
+
+      .control-button {
+        padding: 0 13px;
+        font-size: .84rem;
+        font-weight: 650;
+        transition: background .15s ease, border-color .15s ease;
+      }
+
+      .control-button:hover:not(:disabled) {
+        border-color: #536176;
+        background: var(--panel-raised);
+      }
+
+      .control-button:disabled {
+        cursor: not-allowed;
+        opacity: .4;
+      }
+
+      .speed-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: .82rem;
+      }
+
+      .speed-select {
+        padding: 0 10px;
+        font-size: .84rem;
+      }
+
+      .details {
+        padding-top: 21px;
+      }
+
+      .details h2 {
+        margin: 0;
+        font-size: 1.08rem;
+        font-weight: 680;
+      }
+
+      .description {
+        margin: 9px 0 0;
+        max-width: 780px;
+        color: var(--muted);
+        font-size: .9rem;
+        line-height: 1.65;
+      }
+
+      .episode-panel {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgb(18 23 32 / 82%);
+      }
+
+      .episode-panel-header {
+        padding: 18px 18px 15px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .episode-panel-header h2 {
+        margin: 0 0 13px;
+        font-size: 1rem;
+      }
+
+      .season-select {
+        width: 100%;
+        padding: 0 12px;
+        font-size: .88rem;
+      }
+
+      .episode-count {
+        margin: 10px 0 0;
+        color: var(--muted);
+        font-size: .78rem;
+      }
+
+      .episode-list {
+        display: grid;
+        max-height: 640px;
+        overflow-y: auto;
+        padding: 8px;
+        gap: 5px;
+        scrollbar-color: #3a4554 transparent;
+        scrollbar-width: thin;
+      }
+
+      .episode-item {
+        display: grid;
+        grid-template-columns: 102px minmax(0, 1fr);
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 8px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        text-align: left;
+        transition: background .15s ease, border-color .15s ease;
+      }
+
+      .episode-item:hover {
+        background: rgb(255 255 255 / 5%);
+      }
+
+      .episode-item[aria-current="true"] {
+        border-color: rgb(239 92 69 / 48%);
+        background: rgb(239 92 69 / 9%);
+      }
+
+      .episode-art {
+        display: grid;
+        overflow: hidden;
+        width: 102px;
+        aspect-ratio: 16 / 9;
+        place-items: center;
+        border-radius: 5px;
+        background: linear-gradient(135deg, #293443, #111720);
+        color: #8995a5;
+        font-size: .7rem;
+        font-weight: 750;
+        letter-spacing: .12em;
+      }
+
+      .episode-art img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .episode-copy { min-width: 0; }
+
+      .episode-number {
+        margin: 0 0 5px;
+        color: var(--muted);
+        font-size: .7rem;
+        font-weight: 650;
+        letter-spacing: .04em;
+        text-transform: uppercase;
+      }
+
+      .episode-name {
+        display: -webkit-box;
+        overflow: hidden;
+        margin: 0;
+        color: #eef1f6;
+        font-size: .82rem;
+        font-weight: 630;
+        line-height: 1.4;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+      }
+
+      .panel-message {
+        padding: 20px 16px;
+        color: var(--muted);
+        font-size: .88rem;
+        line-height: 1.55;
+      }
+
+      .panel-message[hidden] { display: none; }
+
+      .status {
+        min-height: 22px;
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: .82rem;
+        line-height: 1.5;
+      }
+
+      .status[data-state="error"] { color: #ff9a8b; }
+      .status[data-state="success"] { color: #a9d8b5; }
+
+      .setup-note {
+        margin-top: 24px;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        color: var(--muted);
+        font-size: .8rem;
+        line-height: 1.6;
+      }
+
+      .setup-note a { color: #e2e8f0; }
+      [hidden] { display: none !important; }
+
+      @media (max-width: 980px) {
+        .player-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+        .episode-item { grid-template-columns: 88px minmax(0, 1fr); gap: 9px; }
+        .episode-art { width: 88px; }
+      }
+
+      @media (max-width: 760px) {
+        .shell { width: min(100% - 32px, 680px); padding-top: 20px; }
+        .topbar { margin-bottom: 26px; }
+        .player-layout { grid-template-columns: minmax(0, 1fr); }
+        .episode-panel { margin-top: 4px; }
+        .episode-list { max-height: 440px; }
+      }
+
+      @media (max-width: 480px) {
+        .shell { width: 100%; padding: 16px 0 36px; }
+        .topbar, .heading, .toolbar, .details, .setup-note { margin-right: 16px; margin-left: 16px; }
+        .topbar { margin-bottom: 24px; }
+        .heading { margin-bottom: 16px; }
+        .video-frame { border-right: 0; border-left: 0; border-radius: 0; }
+        .toolbar { align-items: flex-start; }
+        .playback-options { margin-left: auto; }
+        .episode-panel { border-right: 0; border-left: 0; border-radius: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <nav class="topbar" aria-label="Player navigation">
+        <a class="brand" href="index.html">MY<span>FLEXER</span></a>
+        <a class="library-link" href="index.html">Back to library</a>
+      </nav>
+
+      <header class="heading">
+        <p class="eyebrow" id="type-label">Now playing</p>
+        <h1 id="title">Loading player…</h1>
+        <p class="subtitle" id="subtitle"></p>
+      </header>
+
+      <div class="player-layout">
+        <section class="player-column" aria-label="Video playback">
+          <div class="video-frame">
+            <video id="video" controls playsinline preload="metadata" hidden></video>
+            <div class="video-message" id="video-message" role="status">
+              <strong id="video-message-title">Getting things ready</strong>
+              <p id="video-message-detail">Loading the player…</p>
+              <button class="choose-file" id="choose-file-button" type="button" hidden>Choose a video file</button>
+            </div>
+          </div>
+          <input id="video-file-input" type="file" accept="video/mp4,video/webm,.mp4,.m4v,.webm" hidden>
+          <input id="video-folder-input" type="file" accept="video/mp4,video/webm,.mp4,.m4v,.webm" webkitdirectory multiple hidden>
+
+          <div class="toolbar" aria-label="Playback controls">
+            <div class="media-actions">
+              <button class="control-button" id="open-video-button" type="button">Choose episode video</button>
+              <button class="control-button" id="open-folder-button" type="button">Choose season folder</button>
+              <div class="episode-nav" id="episode-nav" hidden>
+                <button class="control-button" id="previous-button" type="button" aria-label="Play previous episode">← Previous</button>
+                <button class="control-button" id="next-button" type="button" aria-label="Play next episode">Next →</button>
+              </div>
+            </div>
+            <div class="playback-options">
+              <button class="control-button" id="backward-button" type="button" aria-label="Go back 10 seconds">−10 sec</button>
+              <button class="control-button" id="forward-button" type="button" aria-label="Go forward 10 seconds">+10 sec</button>
+              <label class="speed-label" for="speed-select">
+                Speed
+                <select class="speed-select" id="speed-select" aria-label="Playback speed">
+                  <option value="0.5">0.5×</option>
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="1.75">1.75×</option>
+                  <option value="2">2×</option>
+                </select>
+              </label>
+              <button class="control-button" id="fullscreen-button" type="button">Fullscreen</button>
+            </div>
+          </div>
+
+          <section class="details" aria-labelledby="details-title">
+            <h2 id="details-title">About this title</h2>
+            <p class="description" id="description"></p>
+            <p class="status" id="status" role="status" aria-live="polite"></p>
+          </section>
+        </section>
+
+        <aside class="episode-panel" id="episode-panel" aria-label="Season and episode selection" hidden>
+          <div class="episode-panel-header">
+            <h2>Episodes</h2>
+            <label class="sr-only" for="season-select">Choose a season</label>
+            <select class="season-select" id="season-select" disabled>
+              <option>Loading seasons…</option>
+            </select>
+            <p class="episode-count" id="episode-count"></p>
+          </div>
+          <div class="episode-list" id="episode-list" aria-label="Episodes in selected season"></div>
+          <p class="panel-message" id="episode-message" role="status" hidden></p>
+        </aside>
+      </div>
+
+      <p class="setup-note">
+        Playback uses your local media library. TV and episode details are provided by
+        <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a>;
+        metadata does not include video streams. Add media you are authorized to play to the local media server.
+      </p>
+    </main>
+
+    <script>
+      const DEFAULT_MEDIA_BASE_URL = "http://localhost:8787/media/";
+      const configuredMediaBaseUrl = typeof __LOCAL_MEDIA_BASE_URL__ === "string"
+        ? __LOCAL_MEDIA_BASE_URL__
+        : "";
+      const MEDIA_BASE_URL = configuredMediaBaseUrl || DEFAULT_MEDIA_BASE_URL;
+      const params = new URLSearchParams(location.search);
+      const mediaType = params.get("type") === "tv" ? "tv" : "movie";
+      const mediaId = params.get("id")?.trim() ?? "";
+      const requestedTitle = params.get("title")?.trim() ?? "";
+      const requestedSeason = positiveInteger(params.get("season"));
+      const requestedEpisode = positiveInteger(params.get("episode"));
+      const elements = {
+        title: document.getElementById("title"),
+        typeLabel: document.getElementById("type-label"),
+        subtitle: document.getElementById("subtitle"),
+        description: document.getElementById("description"),
+        status: document.getElementById("status"),
+        video: document.getElementById("video"),
+        videoMessage: document.getElementById("video-message"),
+        videoMessageTitle: document.getElementById("video-message-title"),
+        videoMessageDetail: document.getElementById("video-message-detail"),
+        chooseFileButton: document.getElementById("choose-file-button"),
+        videoFileInput: document.getElementById("video-file-input"),
+        videoFolderInput: document.getElementById("video-folder-input"),
+        episodePanel: document.getElementById("episode-panel"),
+        seasonSelect: document.getElementById("season-select"),
+        episodeCount: document.getElementById("episode-count"),
+        episodeList: document.getElementById("episode-list"),
+        episodeMessage: document.getElementById("episode-message"),
+        episodeNav: document.getElementById("episode-nav"),
+        previousButton: document.getElementById("previous-button"),
+        nextButton: document.getElementById("next-button"),
+        speedSelect: document.getElementById("speed-select"),
+      };
+
+      let series = null;
+      let seasons = [];
+      let activeSeason = null;
+      let episodes = [];
+      let activeEpisode = null;
+      let pendingResumeTime = null;
+      let lastProgressWriteAt = 0;
+      const localEpisodeFiles = new Map();
+      const localObjectUrls = new Set();
+
+      elements.title.textContent = requestedTitle || "Now Playing";
+      document.title = `${requestedTitle || "Now Playing"} | MyFlixer`;
+      elements.typeLabel.textContent = mediaType === "tv" ? "Series player" : "Movie player";
+
+      elements.video.addEventListener("loadedmetadata", restorePlaybackPosition);
+      elements.video.addEventListener("timeupdate", savePlaybackPosition);
+      elements.video.addEventListener("error", showMediaError);
+      elements.video.addEventListener("playing", () => {
+        hideVideoMessage();
+        setStatus("Playing from your local media library.", "success");
+      });
+      elements.video.addEventListener("waiting", () => {
+        setStatus("Loading video…");
+      });
+      elements.video.addEventListener("ended", playNextEpisode);
+      document.getElementById("open-video-button").addEventListener("click", () => elements.videoFileInput.click());
+      document.getElementById("open-folder-button").addEventListener("click", () => elements.videoFolderInput.click());
+      elements.chooseFileButton.addEventListener("click", () => elements.videoFileInput.click());
+      elements.videoFileInput.addEventListener("change", handleLocalFileSelection);
+      elements.videoFolderInput.addEventListener("change", handleLocalFolderSelection);
+      elements.seasonSelect.addEventListener("change", () => {
+        void loadSeason(Number(elements.seasonSelect.value));
+      });
+      elements.previousButton.addEventListener("click", () => selectAdjacentEpisode(-1));
+      elements.nextButton.addEventListener("click", () => selectAdjacentEpisode(1));
+      document.getElementById("backward-button").addEventListener("click", () => seekBy(-10));
+      document.getElementById("forward-button").addEventListener("click", () => seekBy(10));
+      document.getElementById("fullscreen-button").addEventListener("click", toggleFullscreen);
+      elements.speedSelect.addEventListener("change", () => {
+        elements.video.playbackRate = Number(elements.speedSelect.value);
+      });
+      document.getElementById("open-folder-button").hidden = mediaType !== "tv";
+
+      if (!mediaId) {
+        showFatalError("A title ID is required.", "Open a title from your library to start playback.");
+      } else if (mediaType === "tv") {
+        elements.episodePanel.hidden = false;
+        elements.episodeNav.hidden = false;
+        void loadSeries();
+      } else {
+        loadMovie();
+      }
+
+      async function loadSeries() {
+        showVideoMessage("Loading series", "Fetching seasons and episode details…");
+        setStatus("Finding series seasons and episodes…");
+        try {
+          const query = requestedTitle || (mediaId === "44217" ? "Vikings" : mediaId);
+          const show = await fetchJson(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(query)}`);
+          if (!Number.isInteger(show.id) || typeof show.name !== "string") {
+            throw new Error("TVmaze did not return valid series details.");
+          }
+
+          const showEpisodes = await fetchJson(
+            `https://api.tvmaze.com/shows/${show.id}/episodes?specials=1`,
+          );
+          if (!Array.isArray(showEpisodes)) {
+            throw new Error("TVmaze did not return a valid episode list.");
+          }
+
+          series = {
+            id: show.id,
+            name: show.name,
+            overview: plainText(show.summary) || "No series description is available.",
+          };
+          episodes = showEpisodes
+            .filter((episode) =>
+              Number.isInteger(episode.season) &&
+              episode.season >= 0 &&
+              Number.isInteger(episode.number) &&
+              episode.number > 0,
+            )
+            .map((episode) => ({
+              episode_number: episode.number,
+              season_number: episode.season,
+              name: episode.name || `Episode ${episode.number}`,
+              overview: plainText(episode.summary) || "No episode description is available.",
+              still_path: episode.image?.medium || null,
+              runtime: episode.runtime || null,
+            }))
+            .sort((a, b) =>
+              a.season_number - b.season_number ||
+              a.episode_number - b.episode_number,
+            );
+          seasons = [...new Set(episodes.map((episode) => episode.season_number))]
+            .map((seasonNumber) => ({
+              season_number: seasonNumber,
+              name: seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`,
+            }));
+
+          elements.title.textContent = series.name || requestedTitle || "Series";
+          document.title = `${elements.title.textContent} | MyFlixer`;
+          elements.description.textContent = series.overview;
+
+          if (!seasons.length) {
+            showEpisodeMessage("No seasons are available for this series.");
+            showVideoMessage("No seasons found", "There are no season details to display for this series.");
+            return;
+          }
+
+          renderSeasonOptions();
+          const preferredSeason = seasons.find((season) => season.season_number === requestedSeason)
+            ?? seasons.find((season) => season.season_number > 0)
+            ?? seasons[0];
+          await loadSeason(preferredSeason.season_number, requestedEpisode);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Unable to load series metadata.";
+          showEpisodeMessage(message);
+          showFatalError(
+            "Could not load episode details.",
+            `${message} Make sure this page is open through a local HTTP server and that it can reach api.tvmaze.com.`,
+          );
+          setStatus(message, "error");
+        }
+      }
+
+      async function loadSeason(seasonNumber, preferredEpisode = 1, shouldPlay = false, selectLast = false) {
+        const season = seasons.find((entry) => entry.season_number === seasonNumber);
+        if (!season) return;
+
+        activeSeason = seasonNumber;
+        const seasonEpisodes = episodes.filter((episode) => episode.season_number === seasonNumber);
+        elements.video.pause();
+        elements.video.removeAttribute("src");
+        elements.video.load();
+        elements.seasonSelect.value = String(seasonNumber);
+        activeEpisode = null;
+        if (!seasonEpisodes.length) {
+          elements.episodeList.replaceChildren();
+          elements.episodeCount.textContent = "0 episodes";
+          showEpisodeMessage("No episodes are listed for this season.");
+          showVideoMessage("No episodes found", "Choose another season to continue.");
+          setStatus("This season has no episodes.", "error");
+          updateUrl();
+          return;
+        }
+
+        elements.episodeCount.textContent =
+          `${seasonEpisodes.length} ${seasonEpisodes.length === 1 ? "episode" : "episodes"}`;
+        renderEpisodes(seasonEpisodes);
+        const selected = selectLast
+          ? seasonEpisodes[seasonEpisodes.length - 1]
+          : seasonEpisodes.find((episode) => episode.episode_number === preferredEpisode) ?? seasonEpisodes[0];
+        selectEpisode(selected, shouldPlay);
+      }
+
+      function loadMovie() {
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(mediaId)) {
+          showFatalError("This movie ID is not valid.", "Movie IDs must be simple file names, such as big-buck-bunny.");
+          return;
+        }
+        elements.title.textContent = requestedTitle || mediaId.replaceAll("-", " ");
+        document.title = `${elements.title.textContent} | MyFlixer`;
+        elements.subtitle.textContent = "Movie";
+        setVideoSource(`${encodeURIComponent(mediaId)}.mp4`, `movie:${mediaId}`, false);
+      }
+
+      function renderSeasonOptions() {
+        const fragment = document.createDocumentFragment();
+        for (const season of seasons) {
+          const option = document.createElement("option");
+          option.value = String(season.season_number);
+          option.textContent = season.season_number === 0
+            ? "Specials"
+            : season.name || `Season ${season.season_number}`;
+          fragment.append(option);
+        }
+        elements.seasonSelect.replaceChildren(fragment);
+        elements.seasonSelect.disabled = false;
+      }
+
+      function renderEpisodes(seasonEpisodes) {
+        const fragment = document.createDocumentFragment();
+        for (const episode of seasonEpisodes) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "episode-item";
+          button.dataset.episode = String(episode.episode_number);
+          button.setAttribute("aria-current", "false");
+          button.setAttribute(
+            "aria-label",
+            `Play episode ${episode.episode_number}: ${episode.name || `Episode ${episode.episode_number}`}`,
+          );
+
+          const artwork = document.createElement("span");
+          artwork.className = "episode-art";
+          artwork.setAttribute("aria-hidden", "true");
+          if (episode.still_path) {
+            const image = document.createElement("img");
+            image.src = episode.still_path;
+            image.alt = "";
+            image.loading = "lazy";
+            image.addEventListener("error", () => {
+              artwork.textContent = `E${episode.episode_number}`;
+            }, { once: true });
+            artwork.append(image);
+          } else {
+            artwork.textContent = `E${episode.episode_number}`;
+          }
+
+          const copy = document.createElement("span");
+          copy.className = "episode-copy";
+          const number = document.createElement("span");
+          number.className = "episode-number";
+          number.textContent = `Episode ${episode.episode_number}${episode.runtime ? ` · ${episode.runtime} min` : ""}`;
+          const name = document.createElement("span");
+          name.className = "episode-name";
+          name.textContent = episode.name || `Episode ${episode.episode_number}`;
+          copy.append(number, name);
+          button.append(artwork, copy);
+          button.addEventListener("click", () => selectEpisode(episode, true));
+          fragment.append(button);
+        }
+        elements.episodeList.replaceChildren(fragment);
+        elements.episodeMessage.hidden = true;
+      }
+
+      function selectEpisode(episode, shouldPlay) {
+        activeEpisode = episode.episode_number;
+        const episodeTitle = episode.name || `Episode ${episode.episode_number}`;
+        elements.subtitle.textContent = `${seasonLabel(activeSeason)} · Episode ${episode.episode_number}`;
+        elements.description.textContent = episode.overview || series.overview || "No episode description is available.";
+        elements.episodeList.querySelectorAll(".episode-item").forEach((item) => {
+          const isActive = Number(item.dataset.episode) === activeEpisode;
+          item.setAttribute("aria-current", String(isActive));
+        });
+        updateEpisodeNavigation();
+        elements.episodeList.querySelector(`[data-episode="${activeEpisode}"]`)
+          ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+
+        const slug = slugify(series.name || requestedTitle || mediaId);
+        const filename = `${slug}/season-${String(activeSeason).padStart(2, "0")}/episode-${String(activeEpisode).padStart(2, "0")}.mp4`;
+        const progressKey = `tv:${mediaId}:s${activeSeason}:e${activeEpisode}`;
+        const localFile = localEpisodeFiles.get(progressKey);
+        setVideoSource(filename, progressKey, shouldPlay, localFile?.url ?? null);
+        setStatus(`Selected: ${seasonLabel(activeSeason)} · Episode ${activeEpisode} — ${episodeTitle}`);
+        updateUrl();
+      }
+
+      function setVideoSource(relativePath, progressKey, shouldPlay, localUrl = null) {
+        const mediaBase = getMediaBaseUrl();
+        if (!mediaBase && !localUrl) {
+          showFatalError(
+            "Local playback is not configured.",
+            "Set VITE_LOCAL_MEDIA_BASE_URL to your localhost media server URL in frontend/.env, then restart the dev server.",
+          );
+          return;
+        }
+
+        const baseUrl = mediaBase ? new URL(mediaBase) : null;
+        const videoUrl = localUrl || new URL(
+          relativePath.split("/").map(encodeURIComponent).join("/"),
+          ensureTrailingSlash(baseUrl),
+        ).href;
+        pendingResumeTime = readProgress(progressKey);
+        lastProgressWriteAt = 0;
+        elements.video.dataset.progressKey = progressKey;
+        elements.video.dataset.mediaPath = relativePath;
+        elements.video.dataset.localFile = String(Boolean(localUrl));
+        elements.video.hidden = false;
+        elements.chooseFileButton.hidden = true;
+        hideVideoMessage();
+        elements.video.src = videoUrl;
+        elements.video.load();
+        setStatus(localUrl
+          ? "Loading the selected video file…"
+          : "Loading the selected episode from your media server…");
+        if (shouldPlay) {
+          const onLoaded = () => {
+            elements.video.removeEventListener("loadedmetadata", onLoaded);
+            elements.video.play().catch(() => {
+              setStatus("Video is ready. Press Play to start.", "success");
+            });
+          };
+          elements.video.addEventListener("loadedmetadata", onLoaded, { once: true });
+        }
+      }
+
+      function showMediaError() {
+        const source = elements.video.currentSrc;
+        if (!source) return;
+        const mediaPath = elements.video.dataset.mediaPath || "the selected episode file";
+        showVideoMessage(
+          "The video file is missing or unsupported.",
+          `The player tried media/${mediaPath}, but that file is unavailable or this browser cannot decode it. Choose a video file you are authorized to play, or add it at the expected path. H.264/AAC MP4 is recommended.`,
+        );
+        elements.chooseFileButton.hidden = false;
+        setStatus(`Could not play media/${mediaPath}. Check the file exists and is browser-compatible.`, "error");
+      }
+
+      function handleLocalFileSelection() {
+        const file = elements.videoFileInput.files?.[0];
+        elements.videoFileInput.value = "";
+        if (!file) return;
+        if (!isSupportedVideoFile(file)) {
+          setStatus("Choose an MP4, M4V, or WebM video file.", "error");
+          return;
+        }
+
+        const progressKey = elements.video.dataset.progressKey;
+        if (!progressKey) {
+          setStatus("Select an episode before choosing its video file.", "error");
+          return;
+        }
+
+        const previous = localEpisodeFiles.get(progressKey);
+        if (previous) {
+          URL.revokeObjectURL(previous.url);
+          localObjectUrls.delete(previous.url);
+        }
+        const localUrl = URL.createObjectURL(file);
+        localObjectUrls.add(localUrl);
+        localEpisodeFiles.set(progressKey, { url: localUrl });
+        pendingResumeTime = null;
+        lastProgressWriteAt = 0;
+        elements.video.dataset.localFile = "true";
+        elements.video.hidden = false;
+        hideVideoMessage();
+        elements.video.src = localUrl;
+        elements.video.load();
+        setStatus(`Playing ${file.name} from your device. This file is linked to the selected episode for this session.`, "success");
+        elements.video.play().catch(() => {
+          setStatus("Video is ready. Press Play to start.", "success");
+        });
+      }
+
+      function handleLocalFolderSelection() {
+        const files = [...(elements.videoFolderInput.files ?? [])];
+        elements.videoFolderInput.value = "";
+        const videoFiles = files.filter(isSupportedVideoFile);
+        if (!videoFiles.length) {
+          setStatus("No MP4, M4V, or WebM videos were found in that folder.", "error");
+          return;
+        }
+
+        releaseLocalVideos();
+        let matched = 0;
+        for (const file of videoFiles) {
+          const episode = findEpisodeForFile(file);
+          if (!episode) continue;
+
+          const progressKey = `tv:${mediaId}:s${episode.season_number}:e${episode.episode_number}`;
+          const url = URL.createObjectURL(file);
+          localObjectUrls.add(url);
+          localEpisodeFiles.set(progressKey, { url });
+          matched += 1;
+        }
+
+        if (!matched) {
+          setStatus(
+            "No episode filenames were recognized. Name files like Vikings S02E01.mp4 or place them under season-02/episode-01.mp4 folders.",
+            "error",
+          );
+          return;
+        }
+
+        setStatus(`Found ${matched} episode video${matched === 1 ? "" : "s"}. Select an episode to play it.`, "success");
+        const activeFile = localEpisodeFiles.get(elements.video.dataset.progressKey);
+        if (activeFile) {
+          setVideoSource(
+            elements.video.dataset.mediaPath,
+            elements.video.dataset.progressKey,
+            false,
+            activeFile.url,
+          );
+        }
+      }
+
+      function findEpisodeForFile(file) {
+        const path = `${file.webkitRelativePath || ""}/${file.name}`;
+        const seasonEpisode = path.match(/season[\s._-]*0*(\d+)[/\\][^/\\]*episode[\s._-]*0*(\d+)/i);
+        const compactEpisode = path.match(/s0*(\d{1,2})[\s._-]*e0*(\d{1,3})/i);
+        const numberedEpisode = path.match(/(?:^|[/\\])0*(\d{1,2})x0*(\d{1,3})(?:[^0-9]|$)/i);
+        const match = seasonEpisode || compactEpisode || numberedEpisode;
+        if (!match) return null;
+
+        const seasonNumber = Number(match[1]);
+        const episodeNumber = Number(match[2]);
+        return episodes.find((episode) =>
+          episode.season_number === seasonNumber &&
+          episode.episode_number === episodeNumber,
+        ) ?? null;
+      }
+
+      function isSupportedVideoFile(file) {
+        return file.type.startsWith("video/") || /\.(mp4|m4v|webm)$/i.test(file.name);
+      }
+
+      function releaseLocalVideos() {
+        for (const url of localObjectUrls) URL.revokeObjectURL(url);
+        localObjectUrls.clear();
+        localEpisodeFiles.clear();
+      }
+
+      function selectAdjacentEpisode(direction) {
+        const seasonEpisodes = getSeasonEpisodes();
+        const nextIndex = getEpisodeIndex() + direction;
+        const target = seasonEpisodes[nextIndex];
+        if (target) {
+          selectEpisode(target, true);
+          return;
+        }
+
+        const seasonIndex = seasons.findIndex((season) => season.season_number === activeSeason);
+        const adjacentSeason = seasons[seasonIndex + direction];
+        if (adjacentSeason) {
+          void loadSeason(
+            adjacentSeason.season_number,
+            direction > 0 ? 1 : Number.MAX_SAFE_INTEGER,
+            true,
+            direction < 0,
+          );
+        }
+      }
+
+      function playNextEpisode() {
+        if (getEpisodeIndex() < getSeasonEpisodes().length - 1 || hasAdjacentSeason(1)) {
+          selectAdjacentEpisode(1);
+        } else {
+          setStatus("You have reached the end of this series.", "success");
+        }
+      }
+
+      function getEpisodeIndex() {
+        return getSeasonEpisodes().findIndex((episode) => episode.episode_number === activeEpisode);
+      }
+
+      function getSeasonEpisodes() {
+        return episodes.filter((episode) => episode.season_number === activeSeason);
+      }
+
+      function hasAdjacentSeason(direction) {
+        const index = seasons.findIndex((season) => season.season_number === activeSeason);
+        return index + direction >= 0 && index + direction < seasons.length;
+      }
+
+      function updateEpisodeNavigation() {
+        const index = getEpisodeIndex();
+        const seasonEpisodes = getSeasonEpisodes();
+        elements.previousButton.disabled = index < 0 || (index === 0 && !hasAdjacentSeason(-1));
+        elements.nextButton.disabled =
+          index < 0 || (index === seasonEpisodes.length - 1 && !hasAdjacentSeason(1));
+      }
+
+      function seasonLabel(seasonNumber) {
+        return seasonNumber === 0
+          ? "Specials"
+          : seasons.find((season) => season.season_number === seasonNumber)?.name || `Season ${seasonNumber}`;
+      }
+
+      function updateUrl() {
+        const url = new URL(location.href);
+        url.searchParams.set("season", String(activeSeason));
+        if (activeEpisode !== null) url.searchParams.set("episode", String(activeEpisode));
+        history.replaceState(null, "", url);
+      }
+
+      function seekBy(seconds) {
+        if (!Number.isFinite(elements.video.duration)) return;
+        elements.video.currentTime = Math.max(
+          0,
+          Math.min(elements.video.duration, elements.video.currentTime + seconds),
+        );
+      }
+
+      async function toggleFullscreen() {
+        const frame = document.querySelector(".video-frame");
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await frame.requestFullscreen();
+        } catch {
+          setStatus("Fullscreen is not available in this browser.", "error");
+        }
+      }
+
+      function savePlaybackPosition() {
+        const key = elements.video.dataset.progressKey;
+        if (!key || !Number.isFinite(elements.video.currentTime)) return;
+        if (elements.video.currentTime - lastProgressWriteAt < 5) return;
+        try {
+          localStorage.setItem(`myflixer:progress:${key}`, String(elements.video.currentTime));
+          lastProgressWriteAt = elements.video.currentTime;
+        } catch {
+          setStatus("Playback works, but this browser cannot save watch progress.");
+        }
+      }
+
+      function readProgress(key) {
+        try {
+          const value = Number(localStorage.getItem(`myflixer:progress:${key}`));
+          return Number.isFinite(value) && value > 0 ? value : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function restorePlaybackPosition() {
+        if (pendingResumeTime === null) return;
+        const resumeTime = pendingResumeTime;
+        pendingResumeTime = null;
+        if (resumeTime < elements.video.duration - 5) {
+          elements.video.currentTime = resumeTime;
+          setStatus("Resumed from where you left off.", "success");
+        }
+      }
+
+      async function fetchJson(path, signal) {
+        const response = await fetch(path, { signal });
+        if (!response.ok) {
+          let message = `Metadata request failed (${response.status}).`;
+          try {
+            const body = await response.json();
+            message = body.error || body.status_message || message;
+          } catch {
+            // Retain the HTTP status when the proxy returns a non-JSON response.
+          }
+          throw new Error(message);
+        }
+        return response.json();
+      }
+
+      function getMediaBaseUrl() {
+        try {
+          const url = new URL(MEDIA_BASE_URL);
+          if (
+            url.protocol !== "http:" ||
+            !["localhost", "127.0.0.1"].includes(url.hostname) ||
+            url.username ||
+            url.password ||
+            url.search ||
+            url.hash
+          ) return "";
+          return url.href;
+        } catch {
+          return "";
+        }
+      }
+
+      function ensureTrailingSlash(url) {
+        if (!url.pathname.endsWith("/")) url.pathname += "/";
+        return url;
+      }
+
+      function slugify(value) {
+        return value.toLowerCase().normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "series";
+      }
+
+      function plainText(value) {
+        if (typeof value !== "string") return "";
+        return new DOMParser().parseFromString(value, "text/html").body.textContent?.trim() || "";
+      }
+
+      function positiveInteger(value) {
+        const parsed = Number.parseInt(value ?? "", 10);
+        return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1;
+      }
+
+      function showFatalError(title, detail) {
+        showVideoMessage(title, detail);
+        setStatus(detail, "error");
+      }
+
+      function showVideoMessage(title, detail) {
+        elements.videoMessageTitle.textContent = title;
+        elements.videoMessageDetail.textContent = detail;
+        elements.videoMessage.hidden = false;
+      }
+
+      function hideVideoMessage() {
+        elements.videoMessage.hidden = true;
+        elements.chooseFileButton.hidden = true;
+      }
+
+      function showEpisodeMessage(message) {
+        elements.episodeMessage.textContent = message;
+        elements.episodeMessage.hidden = false;
+      }
+
+      function setStatus(message, state = "") {
+        elements.status.textContent = message;
+        elements.status.dataset.state = state;
+      }
+
+      window.addEventListener("beforeunload", () => {
+        for (const url of localObjectUrls) URL.revokeObjectURL(url);
+      });
+    </script>
+  </body>
+</html>

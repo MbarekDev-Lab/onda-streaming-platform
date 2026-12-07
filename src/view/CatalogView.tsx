@@ -1,8 +1,11 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useCatalog } from '../application/useCatalog';
 import { useFavorites } from '../application/useFavorites';
 import { staticCatalogRepository } from '../data/catalogRepository';
-import type { CatalogItem } from '../domain/catalog';
+import { resolveLocalMediaUrl } from '../data/tmdbSeriesRepository';
+import type { CatalogItem, SeriesEpisode } from '../domain/catalog';
+import { VideoPlayerModal, type VideoSource } from './VideoPlayerModal';
+import { VikingsSeriesView } from './VikingsSeriesView';
 
 function PlayIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>;
@@ -31,27 +34,28 @@ function MediaCard({
   index,
   isFavorite,
   onToggleFavorite,
-  onPlay,
+  onSelect,
 }: {
   item: CatalogItem;
   index: number;
   isFavorite: boolean;
   onToggleFavorite: () => void;
-  onPlay: () => void;
+  onSelect: () => void;
 }) {
   return (
     <article className="media-card" style={{ '--card-delay': `${index * 45}ms` } as CSSProperties}>
-      <button className="poster" type="button" onClick={onPlay} aria-label={`Play ${item.title}`}>
+      <button className="poster" type="button" onClick={onSelect} aria-label={`${item.mediaType === 'series' ? 'Browse' : 'Play'} ${item.title}`}>
         <span className="poster-art" style={{ background: item.posterGradient }}>
+          {item.posterUrl && <img className="poster-image" src={item.posterUrl} alt="" loading="lazy" />}
           <span className="poster-grain" />
           <span className="poster-title">{item.title}</span>
         </span>
-        <span className="poster-play"><PlayIcon /></span>
+        <span className="poster-play">{item.mediaType === 'series' ? 'Browse' : <PlayIcon />}</span>
       </button>
       <div className="card-content">
         <div>
           <h3>{item.title}</h3>
-          <p>{item.year} · {item.category} · {item.durationMinutes} min</p>
+          <p>{item.year} · {item.category}{item.durationMinutes ? ` · ${item.durationMinutes} min` : ''}</p>
         </div>
         <button
           className={`favorite-button${isFavorite ? ' is-favorite' : ''}`}
@@ -64,50 +68,6 @@ function MediaCard({
         </button>
       </div>
     </article>
-  );
-}
-
-function PlayerModal({ item, onClose }: { item: CatalogItem; onClose: () => void }) {
-  const [playbackError, setPlaybackError] = useState(false);
-
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleEscape);
-    };
-  }, [onClose]);
-
-  return (
-    <div className="player-backdrop" role="dialog" aria-modal="true" aria-label={`Now playing ${item.title}`}>
-      <button className="player-close" type="button" onClick={onClose} aria-label="Close player">×</button>
-      <div className="player-panel">
-        <div className="player-stage">
-          {item.streamUrl && !playbackError ? (
-            <video controls autoPlay preload="metadata" playsInline onError={() => setPlaybackError(true)}>
-              <source src={item.streamUrl} type="video/mp4" />
-              Your browser does not support HTML5 video.
-            </video>
-          ) : (
-            <div className="player-error">
-              <span>Playback unavailable</span>
-              <p>The stream could not be loaded. Check your connection or try another title.</p>
-              <button type="button" onClick={onClose}>Back to catalog</button>
-            </div>
-          )}
-        </div>
-        <div className="player-details">
-          <p className="player-category">{item.category} · {item.year}</p>
-          <h2>{item.title}</h2>
-          <p>{item.description}</p>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -124,8 +84,57 @@ export function CatalogView() {
     setSelectedCategory,
   } = useCatalog(staticCatalogRepository);
   const { favoriteIds, toggleFavorite } = useFavorites();
-  const [activeItem, setActiveItem] = useState<CatalogItem | null>(null);
+  const [videoSource, setVideoSource] = useState<VideoSource | null>(null);
+  const [isVikingsOpen, setIsVikingsOpen] = useState(false);
   const featured = items.find((item) => item.featured) ?? items[0];
+
+  function selectItem(item: CatalogItem) {
+    if (item.mediaType === 'series') {
+      setIsVikingsOpen(true);
+      return;
+    }
+
+    try {
+      setVideoSource({
+        title: item.title,
+        subtitle: `${item.category} · ${item.year}`,
+        description: item.description,
+        url: resolveLocalMediaUrl(import.meta.env.VITE_LOCAL_MEDIA_BASE_URL ?? '', item.id),
+      });
+    } catch (error) {
+      setVideoSource({
+        title: item.title,
+        subtitle: `${item.category} · ${item.year}`,
+        description: item.description,
+        url: null,
+        configurationError: error instanceof Error ? error.message : 'Local playback is not configured.',
+      });
+    }
+  }
+
+  function playEpisode(episode: SeriesEpisode, seasonNumber: number) {
+    try {
+      setVideoSource({
+        title: episode.name,
+        subtitle: `Vikings · Season ${seasonNumber} · Episode ${episode.episodeNumber}`,
+        description: episode.overview,
+        url: resolveLocalMediaUrl(
+          import.meta.env.VITE_LOCAL_MEDIA_BASE_URL ?? '',
+          'vikings',
+          seasonNumber,
+          episode.episodeNumber,
+        ),
+      });
+    } catch (error) {
+      setVideoSource({
+        title: episode.name,
+        subtitle: `Vikings · Season ${seasonNumber} · Episode ${episode.episodeNumber}`,
+        description: episode.overview,
+        url: null,
+        configurationError: error instanceof Error ? error.message : 'Local playback is not configured.',
+      });
+    }
+  }
 
   return (
     <main>
@@ -148,16 +157,23 @@ export function CatalogView() {
 
       {featured && (
         <section className="hero" aria-label="Featured title">
-          <div className="hero-art" style={{ background: featured.posterGradient }}>
+          <div
+            className="hero-art"
+            style={{
+              background: featured.posterUrl
+                ? `linear-gradient(90deg, transparent 55%, #151817 100%), url("${featured.posterUrl}") center 25% / cover, ${featured.posterGradient}`
+                : featured.posterGradient,
+            }}
+          >
             <div className="hero-orb" />
           </div>
           <div className="hero-content">
             <p className="hero-kicker">FEATURED PRESENTATION</p>
             <h1>{featured.title}</h1>
-            <p className="hero-meta">{featured.rating} · {featured.year} · {featured.durationMinutes} min</p>
+            <p className="hero-meta">{featured.rating} · {featured.year}{featured.durationMinutes ? ` · ${featured.durationMinutes} min` : ''}</p>
             <p className="hero-description">{featured.description}</p>
             <div className="hero-actions">
-              <button className="primary-button" type="button" onClick={() => setActiveItem(featured)}>
+              <button className="primary-button" type="button" onClick={() => selectItem(featured)}>
                 <PlayIcon /> Play now
               </button>
               <button
@@ -214,7 +230,7 @@ export function CatalogView() {
                 key={item.id}
                 isFavorite={favoriteIds.includes(item.id)}
                 onToggleFavorite={() => toggleFavorite(item.id)}
-                onPlay={() => setActiveItem(item)}
+                onSelect={() => selectItem(item)}
               />
             ))}
           </div>
@@ -227,7 +243,13 @@ export function CatalogView() {
         )}
       </section>
 
-      {activeItem && <PlayerModal item={activeItem} onClose={() => setActiveItem(null)} />}
+      {isVikingsOpen && (
+        <VikingsSeriesView
+          onClose={() => setIsVikingsOpen(false)}
+          onPlayEpisode={playEpisode}
+        />
+      )}
+      {videoSource && <VideoPlayerModal source={videoSource} onClose={() => setVideoSource(null)} />}
     </main>
   );
 }
